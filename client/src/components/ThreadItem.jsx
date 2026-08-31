@@ -39,25 +39,58 @@
 //   • Delete → a DELETE /api/threads/:id (204) followed by the row disappearing from the list.
 // ─────────────────────────────────────────────────────────────
 import { useState } from "react";
-import { updateThread, deleteThread } from "../services/threads.service";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  updateThread,
+  deleteThread,
+} from "../services/threads.service";
 
 export default function ThreadItem({ thread }) {
   const [title, setTitle] = useState(thread.title);
   const [editing, setEditing] = useState(false);
 
-  // TODO: const queryClient = useQueryClient();
-  // TODO: const editMutation = useMutation({ ... });
-  // TODO: const deleteMutation = useMutation({ ... });
+  const queryClient = useQueryClient();
+
+  // EDIT — PUT /api/threads/:id
+  const editMutation = useMutation({
+    mutationFn: ({ id, data }) => updateThread(id, data),
+
+    onSuccess: (updated, { id }) => {
+      // Invalidate the threads list
+      queryClient.invalidateQueries({
+        queryKey: ["threads"],
+      });
+
+      // Invalidate this thread's detail query
+      queryClient.invalidateQueries({
+        queryKey: ["thread", id],
+      });
+
+      setEditing(false);
+    },
+  });
+
+  // DELETE — DELETE /api/threads/:id
+  const deleteMutation = useMutation({
+    mutationFn: deleteThread,
+
+    onSuccess: () => {
+      // Only the threads list is affected by delete
+      queryClient.invalidateQueries({
+        queryKey: ["threads"],
+      });
+    },
+  });
 
   function handleSave() {
-    // TODO: replace with editMutation.mutate({ id: thread.id, data: { title } })
-    console.log("save", thread.id, { title });
-    setEditing(false);
+    editMutation.mutate({
+      id: thread.id,
+      data: { title },
+    });
   }
 
   function handleDelete() {
-    // TODO: replace with deleteMutation.mutate(thread.id)
-    console.log("delete", thread.id);
+    deleteMutation.mutate(thread.id);
   }
 
   if (editing) {
@@ -68,17 +101,23 @@ export default function ThreadItem({ thread }) {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
+
         <div className="row">
-          {/* TODO: disable while editMutation.isPending; label it "Saving…" */}
-          <button className="btn-primary" onClick={handleSave}>
-            Save
+          <button
+            className="btn-primary"
+            onClick={handleSave}
+            disabled={editMutation.isPending}
+          >
+            {editMutation.isPending ? "Saving…" : "Save"}
           </button>
+
           <button
             className="btn-ghost"
             onClick={() => {
               setTitle(thread.title);
               setEditing(false);
             }}
+            disabled={editMutation.isPending}
           >
             Cancel
           </button>
@@ -91,13 +130,22 @@ export default function ThreadItem({ thread }) {
     <li className="card">
       <h3>{thread.title}</h3>
       <p>{thread.body}</p>
+
       <div className="row">
-        <button className="btn-ghost" onClick={() => setEditing(true)}>
+        <button
+          className="btn-ghost"
+          onClick={() => setEditing(true)}
+          disabled={deleteMutation.isPending}
+        >
           Edit
         </button>
-        {/* TODO: disable while deleteMutation.isPending; label it "Deleting…" */}
-        <button className="btn-danger" onClick={handleDelete}>
-          Delete
+
+        <button
+          className="btn-danger"
+          onClick={handleDelete}
+          disabled={deleteMutation.isPending}
+        >
+          {deleteMutation.isPending ? "Deleting…" : "Delete"}
         </button>
       </div>
     </li>
